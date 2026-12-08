@@ -25,6 +25,7 @@ desktop (CachyOS, NVIDIA, niri at 200% scale).
 | Accept move/resize requests with an unspecified (0) button | QQ/Electron title bar dragging |
 | Make clipboard transfers nonblocking and bounded | Stalled selection owners no longer freeze windows (QQ) |
 | Follow the compositor when it ignores our X11 selection source | An ignored `set_selection` no longer blocks every later Wayland copy (WeChat paste stuck empty) |
+| Offer `text/plain;charset=utf-8` for X11 selections that only have `UTF8_STRING` | Wayland readers asking for the standard text type get WPS selections |
 | Document the personal branch and update workflow | This file |
 
 Upstream's own fix for X11 events buffered during synchronous replies
