@@ -588,7 +588,7 @@ impl<T: SelectionType> SelectionDataImpl for SelectionData<T> {
         }
 
         let selection = get_atom_name(connection, self.atom);
-        let mimes = targets
+        let mut mimes: Vec<SelectionTargetId> = targets
             .iter()
             .copied()
             .filter(|atom| ![atoms.targets, atoms.multiple, atoms.save_targets].contains(atom))
@@ -609,6 +609,21 @@ impl<T: SelectionType> SelectionDataImpl for SelectionData<T> {
                 }
             })
             .collect();
+
+        // Wayland clients ask for text as text/plain;charset=utf-8, but some X11
+        // applications (e.g. WPS) only offer UTF8_STRING. Advertise the Wayland name
+        // for it too, as Xwayland bridges in other compositors do.
+        if !mimes.iter().any(|m| m.name == "text/plain;charset=utf-8") {
+            if let Some(utf8) = mimes.iter().find(|m| m.name == "UTF8_STRING") {
+                let (target, property) = (utf8.target, utf8.property);
+                mimes.push(SelectionTargetId {
+                    name: "text/plain;charset=utf-8".to_string(),
+                    target,
+                    property,
+                    source: None,
+                });
+            }
+        }
 
         let selection = Rc::new(Selection {
             mimes,

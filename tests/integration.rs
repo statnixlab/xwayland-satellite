@@ -1285,6 +1285,53 @@ fn copy_from_x11() {
 }
 
 #[test]
+fn x11_utf8_string_is_offered_as_text_plain_utf8() {
+    let mut f = Fixture::new();
+    let mut connection = Connection::new(&f.display);
+    let window = connection.new_window(connection.root, 0, 0, 20, 20, false);
+    f.map_as_toplevel(&mut connection, window);
+
+    let utf8_string = connection
+        .get_reply(&x::InternAtom {
+            only_if_exists: false,
+            name: b"UTF8_STRING",
+        })
+        .atom();
+    connection.set_selection_owner(window, connection.atoms.primary);
+    let request = connection.await_selection_request();
+    assert_eq!(request.target(), connection.atoms.targets);
+    connection.set_property(
+        request.requestor(),
+        x::ATOM_ATOM,
+        request.property(),
+        &[utf8_string],
+    );
+    connection.send_selection_notify(&request);
+    f.wait_and_dispatch();
+
+    let mut mimes = f.testwl.primary_source_mimes();
+    mimes.sort();
+    assert_eq!(mimes, vec!["UTF8_STRING", "text/plain;charset=utf-8"]);
+
+    let data = f.testwl.primary_paste_data(|_, _| {
+        let request = connection.await_selection_request();
+        assert_eq!(request.target(), utf8_string);
+        connection.set_property(
+            request.requestor(),
+            utf8_string,
+            request.property(),
+            "选中文字".as_bytes(),
+        );
+        connection.send_selection_notify(&request);
+        true
+    });
+    assert_eq!(data.len(), 2);
+    for testwl::PasteData { data, .. } in data {
+        assert_eq!(data, "选中文字".as_bytes());
+    }
+}
+
+#[test]
 fn copy_from_wayland() {
     let mut f = Fixture::new();
     let mut connection = Connection::new(&f.display);
