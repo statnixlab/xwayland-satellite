@@ -112,6 +112,8 @@ struct WindowAttributes {
     group: Option<x::Window>,
     decorations: Option<Decorations>,
     transient_for: Option<x::Window>,
+    /// Window belongs to a FreeRDP RemoteApp session (WM_CLASS instance "RAIL").
+    freerdp_rail: bool,
 }
 
 impl WindowAttributes {
@@ -940,6 +942,19 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
             .override_redirect = override_redirect;
     }
 
+    pub fn set_freerdp_rail(&mut self, window: x::Window, freerdp_rail: bool) {
+        let Some(id) = self.windows.get(&window).copied() else {
+            debug!("not setting freerdp_rail {freerdp_rail} for unknown window {window:?}");
+            return;
+        };
+
+        self.world
+            .get::<&mut WindowData>(id)
+            .unwrap()
+            .attrs
+            .freerdp_rail = freerdp_rail;
+    }
+
     pub fn set_window_role(&mut self, window: x::Window, role: WindowRole) {
         let Some(id) = self.windows.get(&window).copied() else {
             debug!("not setting role {role:?} for unknown window {window:?}");
@@ -1491,8 +1506,6 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
             surface.attach(None, 0, 0);
             surface.commit();
 
-            xdg_surface = self.xdg_wm_base.get_xdg_surface(&surface, &self.qh, entity);
-
             let window_data = data.get::<&WindowData>().unwrap();
             if window_data.attrs.role.is_popup() {
                 popup_for = self.last_hovered.or(self.last_focused_toplevel);
@@ -1507,6 +1520,22 @@ impl<S: X11Selection + 'static> InnerServerState<S> {
                     break;
                 }
             }
+
+            // FreeRDP RemoteApp maps Windows-side helper windows (e.g. Office's
+            // transparent overlay that has the same size as the document window) as
+            // untitled override-redirect DROPDOWN_MENUs. When there is no X11 parent to
+            // attach one to (or it covers a whole output), falling back to a toplevel makes
+            // the compositor tile an empty, input-stealing window. On X11 such a window is
+            // just an invisible overlay, so leave it without a Wayland role instead.
+            if window_data.attrs.freerdp_rail
+                && window_data.attrs.role.is_popup()
+                && popup_for.is_none()
+            {
+                debug!("not creating a role for parentless RemoteApp popup {window:?}");
+                return false;
+            }
+
+            xdg_surface = self.xdg_wm_base.get_xdg_surface(&surface, &self.qh, entity);
         }
 
         let (role, is_toplevel) = if let Some(parent) = popup_for {
