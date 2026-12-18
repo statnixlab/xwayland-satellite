@@ -3611,3 +3611,66 @@ fn decorations_max_height_int_max() {
 /// See Pointer::handle_event for an explanation.
 #[test]
 fn popup_pointer_motion_workaround() {}
+
+#[test]
+fn parentless_freerdp_rail_popup_gets_no_role() {
+    let (mut f, comp) = TestFixture::new_with_compositor();
+
+    let win = Window::new(1);
+    let (buffer, surface) = comp.create_surface();
+    f.new_window(win, true, WindowData::default());
+    f.satellite.set_freerdp_rail(win, true);
+    f.map_window(&comp, win, &surface.obj, &buffer);
+    f.run();
+
+    let id = f.check_new_surface();
+    let data = f.testwl.get_surface_data(id).unwrap();
+    assert!(
+        data.role.is_none(),
+        "parentless RemoteApp popup should stay roleless, got {:?}",
+        data.role
+    );
+}
+
+#[test]
+fn parentless_regular_popup_still_becomes_toplevel() {
+    let (mut f, comp) = TestFixture::new_with_compositor();
+
+    let win = Window::new(1);
+    let (buffer, surface) = comp.create_surface();
+    f.new_window(win, true, WindowData::default());
+    f.map_window(&comp, win, &surface.obj, &buffer);
+    f.run();
+
+    let id = f.check_new_surface();
+    let data = f.testwl.get_surface_data(id).unwrap();
+    assert!(
+        matches!(data.role, Some(SurfaceRole::Toplevel(_))),
+        "wrong role: {:?}",
+        data.role
+    );
+}
+
+#[test]
+fn freerdp_rail_popup_with_parent_is_still_a_popup() {
+    let (mut f, comp) = TestFixture::new_with_compositor();
+
+    let toplevel = Window::new(1);
+    f.create_toplevel(&comp, toplevel);
+    f.satellite.set_freerdp_rail(toplevel, true);
+
+    let win = Window::new(2);
+    let (buffer, surface) = comp.create_surface();
+    f.new_window(win, true, WindowData::default());
+    f.satellite.set_freerdp_rail(win, true);
+    f.map_window(&comp, win, &surface.obj, &buffer);
+    f.run();
+
+    let id = f.check_new_surface();
+    let data = f.testwl.get_surface_data(id).unwrap();
+    assert!(
+        matches!(data.role, Some(SurfaceRole::Popup(_))),
+        "wrong role: {:?}",
+        data.role
+    );
+}

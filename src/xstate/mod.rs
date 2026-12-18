@@ -661,6 +661,8 @@ impl XState {
         if let Some(class) = wm_class.clone() {
             server_state.set_win_class(window, class);
         }
+        let freerdp_rail = self.get_wm_instance(window)?.as_deref() == Some("RAIL");
+        server_state.set_freerdp_rail(window, freerdp_rail);
 
         let size_hints = self.get_wm_size_hints(window)?;
         if let Some(hints) = size_hints {
@@ -741,6 +743,16 @@ impl XState {
             let class = fields.next().or(instance).unwrap_or(&[]);
             trace!("{window:?} class: {class:?}");
             Some(String::from_utf8_lossy(class).to_string())
+        };
+        PropertyCookieWrapper::new(&self.connection, cookie).resolve(resolver)
+    }
+
+    fn get_wm_instance(&self, window: x::Window) -> XResult<Option<String>> {
+        let cookie = self.get_property_cookie(window, x::ATOM_WM_CLASS, x::ATOM_STRING, 256);
+        let resolver = |reply: x::GetPropertyReply| {
+            let data: &[u8] = reply.value();
+            let instance = data.split(|b| *b == 0u8).next().unwrap_or(&[]);
+            Some(String::from_utf8_lossy(instance).to_string())
         };
         PropertyCookieWrapper::new(&self.connection, cookie).resolve(resolver)
     }
